@@ -1,0 +1,91 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '7.0.42'
+    id 'net.minecraftforge.renamer' version '1.1.8'
+}
+
+group = mod_group_id
+version = mod_version
+base.archivesName = "Arcania-${minecraft_version}-v"
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+    runs {
+        configureEach {
+            workingDir.convention layout.projectDirectory.dir('run')
+            systemProperty 'forge.enabledGameTestNamespaces', mod_id
+        }
+        register('client')
+        register('server') { args '--nogui' }
+        register('gameTestServer')
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:$minecraft_version-$forge_version")
+}
+
+tasks.named('processResources', ProcessResources) {
+    def props = ['minecraft_version_range', 'forge_version_range', 'loader_version_range',
+                 'mod_id', 'mod_name', 'mod_version', 'mod_authors', 'mod_description',
+                 'mod_license'].collectEntries { [(it): project.property(it)] }
+    inputs.properties(props)
+    filesMatching('META-INF/mods.toml') { expand props }
+    from('docs/battlepass/missions/data') {
+        include '*.json'
+        into 'data/arcania/battlepass/missions'
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+tasks.named('jar', Jar) {
+    archiveClassifier = 'unobfuscated'
+    exclude 'fr/arcania/battlepass/PassGameTests*.class', 'data/arcania/structures/test_cell.nbt'
+    destinationDirectory = layout.buildDirectory.dir('intermediates')
+}
+renamer.mappings.from minecraft.dependency.toSrgFile
+renamer.classes(tasks.named('jar', Jar)) {
+    archiveClassifier = ''
+    output = layout.buildDirectory.file("libs/Arcania-${minecraft_version}-v${mod_version}.jar")
+}
+tasks.named('assemble') { dependsOn 'renameJar' }
+
+tasks.register('passChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'fr.arcania.battlepass.PassChecks'
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+}
+tasks.named('test') { failOnNoDiscoveredTests = false }
+tasks.named('check') { dependsOn 'passChecks' }
+
+// Les fixtures du serveur de test ne font pas partie du mod distribué.
+if (providers.gradleProperty('gameTests').isPresent()) {
+    sourceSets.main.java.srcDir 'src/gametest/java'
+    sourceSets.main.resources.srcDir 'src/gametest/resources'
+}
+
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    doFirst {
+        if (!providers.gradleProperty('gameTests').isPresent()) {
+            throw new GradleException('Utiliser ./gradlew -PgameTests runGameTestServer')
+        }
+        ext.launchTime = System.currentTimeMillis()
+    }
+    doLast {
+        def log = layout.projectDirectory.file('run/logs/latest.log').asFile
+        if (!log.exists() || log.lastModified() < launchTime ||
+                !(log.getText('UTF-8') =~ /All [1-9][0-9]* required tests passed/)) {
+            throw new GradleException('GameTest sans confirmation de réussite. Voir run/logs/latest.log')
+        }
+    }
+}

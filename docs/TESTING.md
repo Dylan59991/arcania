@@ -10,3 +10,7 @@
 8. Examiner git diff et git status, journal, documentation et règles. Sur push ou PR, Arcania contrôle les documents et simulations. Sans projet Gradle, la compilation est ignorée explicitement. Avec Wrapper, vérifier les jobs check/build et l'artefact lié au SHA. Uniquement après validation en jeu, lancer manuellement Arcania sur un nouveau tag vX.Y.Z, option release cochée. Vérifier le JAR, COMMIT et SHA256SUMS téléchargés, conserver les versions antérieures et communiquer les liens. Ne jamais confondre audit documentaire et livraison.
 
 État initial : Wrapper, sources et client Forge absents. Aucune validation Minecraft, compilation de mod ou capture effectuée.
+
+## Essais depuis l'initialisation Forge
+
+Le Wrapper est présent. Suivre [les commandes du socle](battlepass/FORGE.md) et consulter [les résultats](battlepass/missions/MISSION_VALIDATION_REPORT.md). Le lancement GameTest exige désormais la confirmation de réussite dans le journal courant, car le processus Java peut terminer avec un code nul même après un échec de démarrage de Forge.

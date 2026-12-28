@@ -52,3 +52,7 @@ Touche configurable et `/pass` ouvrent le Pass, `/pass info` décrit la progress
 | mission rotate <categorie> | Changer la fenêtre de la catégorie indiquée |
 
 Les variantes après une barre oblique conservent leur préfixe et les arguments communs. Catégories identiques aux filtres joueur. Une demande client ne doit jamais pouvoir s'auto-attribuer une mission, une progression ou une récompense.
+
+## Mise à jour pour la préversion technique 0.1.0
+
+Les indications « aucune enregistrée » et « hors jeu » décrivent l'état initial. Consulter [la liste des commandes effectivement disponibles et l'état Forge](battlepass/FORGE.md). Les autres commandes et écrans décrits plus haut restent des objectifs.
