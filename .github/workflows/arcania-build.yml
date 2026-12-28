@@ -1,0 +1,100 @@
+name: Arcania
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Livraison validée en jeu (lancer sur le tag vX.Y.Z)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.project.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Contrôler les documents et les ressources JSON
+        run: |
+          cmp AGENTS.md docs/DEVELOPMENT_RULES.md
+          git ls-files -z '*.json' '*.mcmeta' | xargs -0 -r -n1 python3 -m json.tool > /dev/null
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Reproduire le catalogue et les simulations hors jeu
+        run: bash tools/battlepass/check.sh
+      - id: project
+        name: Identifier la base Gradle
+        run: |
+          if [[ -f gradlew ]]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${{ inputs.release }}" == true ]] || git ls-files 'src/*' 'build.gradle*' 'gradle/*' | grep -q .; then
+            echo "::error::Gradle Wrapper absent"
+            exit 1
+          else
+            echo "::notice::Dépôt documentaire sans Wrapper. Aucun mod compilé."
+          fi
+
+  build:
+    needs: audit
+    if: needs.audit.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/wrapper-validation@v4
+      - run: ./gradlew --no-daemon check build
+      - name: Vérifier et identifier le JAR de production
+        run: |
+          mapfile -t jars < <(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-dev.jar')
+          [[ ${#jars[@]} == 1 ]]
+          jar tf "${jars[0]}" > contents.txt
+          grep -Fx 'META-INF/mods.toml' contents.txt
+          grep -E '\.class$' contents.txt
+          unzip -tq "${jars[0]}"
+          mkdir delivery
+          cp "${jars[0]}" delivery/
+          cd delivery
+          sha256sum ./*.jar > SHA256SUMS
+          git rev-parse HEAD > COMMIT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Arcania-1.20.1-${{ github.sha }}
+          path: delivery/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref_type == 'tag'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Arcania-1.20.1-${{ github.sha }}
+      - name: Publier sans écraser et vérifier le téléchargement
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$(cat COMMIT)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          sha256sum -c SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Arcania $GITHUB_REF_NAME" --notes "Forge 1.20.1 · $GITHUB_SHA" ./*.jar SHA256SUMS COMMIT
+          gh release download "$GITHUB_REF_NAME" --dir verification --pattern '*.jar'
+          cd verification
+          sha256sum -c ../SHA256SUMS
