@@ -13,3 +13,4 @@
 - Chargement des 2 500 définitions de missions en jeu, rotations et progression individuelles, calendrier du monde, profil NBT, événements de jeu et commandes textuelles.
 - Tests Java et deux scénarios GameTest Forge. Correction de l'instanciation du générateur aléatoire sous ModLauncher et contrôle du verdict effectif du serveur GameTest.
 - Ne constitue pas la livraison complète du Pass. État et limites dans docs/battlepass/FORGE.md et docs/ARCHITECTURE.md.
+- Publication des préversions depuis un artefact GitHub Actions contrôlé, avec comparaison du JAR téléchargé.
